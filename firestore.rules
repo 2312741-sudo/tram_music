@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// Phân quyền Trạm Music
+// - admin : đăng nhạc, quản lý chi nhánh / playlist / tài khoản.
+// - staff : chỉ đọc playlist của đúng chi nhánh được gán và báo bài đang phát.
+// - pending: đã đăng ký, chưa được duyệt, không đọc được gì.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function setupPath() { return /databases/$(database)/documents/config/setup; }
+    function me() { return get(userPath()).data; }
+    function hasProfile() { return signedIn() && exists(userPath()); }
+    function isAdmin() { return hasProfile() && me().role == 'admin'; }
+    function isStaff() { return hasProfile() && me().role == 'staff'; }
+    function isApproved() { return isAdmin() || isStaff(); }
+    function isStaffOf(branchId) { return isStaff() && me().branchId == branchId; }
+    function canUseBranch(branchId) { return isAdmin() || isStaffOf(branchId); }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Đánh dấu đã có admin đầu tiên. Chỉ tạo được một lần, cùng batch với
+    // hồ sơ admin của người tạo.
+    match /config/setup {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && !exists(setupPath())
+        && request.resource.data.ownerUid == request.auth.uid
+        && getAfter(userPath()).data.role == 'admin';
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'role', 'branchId', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.branchId == null
+        && (
+          request.resource.data.role == 'pending'
+          // Người đầu tiên: tự nhận admin khi chưa có config/setup.
+          || (request.resource.data.role == 'admin'
+              && !exists(setupPath())
+              && existsAfter(setupPath()))
+        );
+
+      allow update: if
+        // Admin đổi quyền người khác (không tự hạ quyền mình).
+        (isAdmin() && request.auth.uid != uid
+          && onlyChanges(['role', 'branchId'])
+          && request.resource.data.role in ['admin', 'staff', 'pending'])
+        // Ai cũng được đổi tên hiển thị của mình.
+        || (signedIn() && request.auth.uid == uid && onlyChanges(['displayName']));
+
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // Kho nhạc dùng chung cho mọi chi nhánh.
+    match /songs/{songId} {
+      allow read: if isApproved();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        // Máy phát ghi thời lượng bài ở lần phát đầu tiên.
+        || (isApproved() && onlyChanges(['durationMs'])
+            && resource.data.durationMs == null
+            && request.resource.data.durationMs is int);
+    }
+
+    match /branches/{branchId} {
+      allow read: if canUseBranch(branchId);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isStaffOf(branchId) && onlyChanges(['nowPlaying']));
+
+      match /playlists/{playlistId} {
+        allow read: if canUseBranch(branchId);
+        allow write: if isAdmin();
+      }
+    }
+  }
+}

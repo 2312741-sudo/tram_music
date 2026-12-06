@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- just_audio dùng một proxy HTTP cục bộ (127.0.0.1) để vừa phát vừa lưu
+     file nhạc về máy. Chỉ cho phép HTTP không mã hóa tới máy của chính mình. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
