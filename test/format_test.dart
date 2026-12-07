@@ -30,6 +30,21 @@ void main() {
     expect(guessTitleArtist('A - B - C.m4a'), ('B - C', 'A'));
   });
 
+  test('forEachLimited chạy hết, tối đa 3 việc cùng lúc', () async {
+    var running = 0;
+    var peak = 0;
+    final done = <int>[];
+    await forEachLimited(List.generate(7, (i) => i), 3, (i) async {
+      running++;
+      if (running > peak) peak = running;
+      await Future<void>.delayed(Duration(milliseconds: 7 - i));
+      running--;
+      done.add(i);
+    });
+    expect(peak, 3);
+    expect(done..sort(), [0, 1, 2, 3, 4, 5, 6]);
+  });
+
   test('contentTypeFor', () {
     expect(contentTypeFor('MP3'), 'audio/mpeg');
     expect(contentTypeFor('flac'), 'audio/flac');

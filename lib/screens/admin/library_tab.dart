@@ -238,16 +238,17 @@ class _UploadPanel extends StatelessWidget {
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          icon: Icon(
-                            job.status == UploadStatus.paused
-                                ? Icons.play_arrow
-                                : Icons.pause,
+                        if (job.task != null)
+                          IconButton(
+                            icon: Icon(
+                              job.status == UploadStatus.paused
+                                  ? Icons.play_arrow
+                                  : Icons.pause,
+                            ),
+                            onPressed: () => job.status == UploadStatus.paused
+                                ? uploads.resume(job)
+                                : uploads.pause(job),
                           ),
-                          onPressed: () => job.status == UploadStatus.paused
-                              ? uploads.resume(job)
-                              : uploads.pause(job),
-                        ),
                         IconButton(
                           icon: const Icon(Icons.close),
                           onPressed: () => uploads.cancel(job),

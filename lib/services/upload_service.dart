@@ -7,6 +7,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
+import 'web_upload.dart';
+
 enum UploadStatus { uploading, paused, done, failed, canceled }
 
 class UploadJob {
@@ -17,7 +19,10 @@ class UploadJob {
   int transferredBytes = 0;
   UploadStatus status = UploadStatus.uploading;
   String? error;
+
+  /// Chỉ có trên Android/iOS; web gửi một lần nên không tạm dừng được.
   UploadTask? task;
+  void Function()? abort;
 
   double get progress =>
       totalBytes <= 0 ? 0 : (transferredBytes / totalBytes).clamp(0, 1);
@@ -29,6 +34,24 @@ const supportedAudioExtensions = ['mp3', 'm4a', 'aac', 'wav', 'flac'];
 
 /// Giới hạn kích thước mỗi file, phải khớp với storage.rules.
 const maxUploadBytes = 500 * 1024 * 1024;
+
+const parallelUploads = 3;
+
+/// Chạy [action] cho từng phần tử, tối đa [limit] việc cùng lúc.
+Future<void> forEachLimited<T>(
+  List<T> items,
+  int limit,
+  Future<void> Function(T) action,
+) async {
+  var next = 0;
+  Future<void> worker() async {
+    while (next < items.length) {
+      await action(items[next++]);
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < limit; i++) worker()]);
+}
 
 String contentTypeFor(String ext) => switch (ext.toLowerCase()) {
   'mp3' => 'audio/mpeg',
@@ -54,10 +77,8 @@ class UploadService extends ChangeNotifier {
       type: FileType.custom,
       allowedExtensions: supportedAudioExtensions,
     );
-    for (final f in files) {
-      // Tải lần lượt từng file để không nghẽn mạng của quán.
-      await _upload(f);
-    }
+    // Giới hạn số file tải cùng lúc để không nghẽn mạng của quán.
+    await forEachLimited(files, parallelUploads, _upload);
   }
 
   Future<void> _upload(PlatformFile file) async {
@@ -86,27 +107,11 @@ class UploadService extends ChangeNotifier {
 
     try {
       final ref = _storage.ref(storagePath);
-      final path = kIsWeb ? null : file.path;
-      final task = path != null
-          ? ref.putFile(File(path), metadata)
-          : ref.putData(await file.readAsBytes(), metadata);
-      job.task = task;
-
-      final sub = task.snapshotEvents.listen((s) {
-        job.transferredBytes = s.bytesTransferred;
-        if (s.totalBytes > 0) job.totalBytes = s.totalBytes;
-        job.status = switch (s.state) {
-          TaskState.paused => UploadStatus.paused,
-          TaskState.canceled => UploadStatus.canceled,
-          TaskState.error => UploadStatus.failed,
-          TaskState.success => UploadStatus.done,
-          TaskState.running => UploadStatus.uploading,
-        };
-        notifyListeners();
-      }, onError: (_) {});
-
-      await task;
-      await sub.cancel();
+      if (kIsWeb) {
+        await _uploadWeb(job, ref, metadata, await file.readAsBytes());
+      } else {
+        await _uploadNative(job, ref, metadata, file);
+      }
 
       final url = await ref.getDownloadURL();
       final (title, artist) = guessTitleArtist(file.name);
@@ -137,9 +142,67 @@ class UploadService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _uploadWeb(
+    UploadJob job,
+    Reference ref,
+    SettableMetadata metadata,
+    Uint8List bytes,
+  ) async {
+    final upload = startWebUpload(
+      bucket: ref.bucket,
+      idToken: (await FirebaseAuth.instance.currentUser!.getIdToken())!,
+      metadata: {
+        'name': ref.fullPath,
+        'contentType': metadata.contentType!,
+        'cacheControl': metadata.cacheControl!,
+        'metadata': metadata.customMetadata!,
+      },
+      bytes: bytes,
+      onProgress: (sent) {
+        // Số byte gửi đi gồm cả phần đầu của request nên cần chặn trên.
+        job.transferredBytes = sent.clamp(0, job.totalBytes);
+        notifyListeners();
+      },
+    );
+    job.abort = upload.cancel;
+    await upload.done;
+  }
+
+  Future<void> _uploadNative(
+    UploadJob job,
+    Reference ref,
+    SettableMetadata metadata,
+    PlatformFile file,
+  ) async {
+    final path = file.path;
+    final task = path != null
+        ? ref.putFile(File(path), metadata)
+        : ref.putData(await file.readAsBytes(), metadata);
+    job.task = task;
+
+    final sub = task.snapshotEvents.listen((s) {
+      job.transferredBytes = s.bytesTransferred;
+      if (s.totalBytes > 0) job.totalBytes = s.totalBytes;
+      job.status = switch (s.state) {
+        TaskState.paused => UploadStatus.paused,
+        TaskState.canceled => UploadStatus.canceled,
+        TaskState.error => UploadStatus.failed,
+        TaskState.success => UploadStatus.done,
+        TaskState.running => UploadStatus.uploading,
+      };
+      notifyListeners();
+    }, onError: (_) {});
+
+    await task;
+    await sub.cancel();
+  }
+
   Future<void> pause(UploadJob job) async => job.task?.pause();
   Future<void> resume(UploadJob job) async => job.task?.resume();
-  Future<void> cancel(UploadJob job) async => job.task?.cancel();
+  Future<void> cancel(UploadJob job) async {
+    job.abort?.call();
+    await job.task?.cancel();
+  }
 
   void clearFinished() {
     jobs.removeWhere((j) => !j.isActive);

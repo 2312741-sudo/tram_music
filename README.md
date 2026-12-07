@@ -12,7 +12,7 @@
 
 | | Admin | Nhân viên chi nhánh |
 |---|---|---|
-| Tải nhạc lên (có thể tạm dừng hoặc tiếp tục, hợp với file 100MB trở lên) | ✅ | |
+| Tải nhạc lên (Android/iOS tạm dừng và tiếp tục được; web gửi một lần cho nhanh) | ✅ | |
 | Sửa tên bài, ca sĩ, xóa bài | ✅ | |
 | Tạo, sửa, xóa chi nhánh | ✅ | |
 | Tạo playlist, thêm bài, kéo thả sắp xếp, sao chép sang chi nhánh khác | ✅ | |
