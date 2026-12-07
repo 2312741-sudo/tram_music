@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Icon(
-                      Icons.library_music,
+                      Icons.music_note,
                       size: 64,
                       color: theme.colorScheme.primary,
                     ),

@@ -52,13 +52,28 @@ Future<void> main() async {
   );
 }
 
-ThemeData _theme(Brightness brightness) => ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: const Color(0xFF8A5A44), // màu cà phê
-    brightness: brightness,
-  ),
-);
+// Giao diện trắng đen: nền trắng chữ đen, chế độ tối thì ngược lại.
+ThemeData _theme(Brightness brightness) {
+  final light = brightness == Brightness.light;
+  final background = light ? Colors.white : Colors.black;
+  final foreground = light ? Colors.black : Colors.white;
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme:
+        ColorScheme.fromSeed(
+          seedColor: Colors.black,
+          brightness: brightness,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        ).copyWith(
+          primary: foreground,
+          onPrimary: background,
+          surface: background,
+          onSurface: foreground,
+          error: foreground,
+          onError: background,
+        ),
+  );
+}
 
 class TramMusicApp extends StatelessWidget {
   const TramMusicApp({super.key});
