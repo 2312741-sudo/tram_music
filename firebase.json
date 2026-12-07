@@ -1,14 +1,1 @@
-{
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  },
-  "storage": {
-    "rules": "storage.rules"
-  },
-  "hosting": {
-    "public": "build/web",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }]
-  }
-}
+{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"storage":{"rules":"storage.rules"},"hosting":{"public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}]},"flutter":{"platforms":{"android":{"default":{"projectId":"trammusic","appId":"1:487977271754:android:92c11bf5ed8d1cbddf0f33","fileOutput":"android/app/google-services.json"}},"ios":{"default":{"projectId":"trammusic","appId":"1:487977271754:ios:3fc58b593770c4e0df0f33","uploadDebugSymbols":false,"fileOutput":"ios/Runner/GoogleService-Info.plist"}},"dart":{"lib/firebase_options.dart":{"projectId":"trammusic","configurations":{"android":"1:487977271754:android:92c11bf5ed8d1cbddf0f33","ios":"1:487977271754:ios:3fc58b593770c4e0df0f33","web":"1:487977271754:web:3f47c7fc0fe4bbe8df0f33"}}}}}}
